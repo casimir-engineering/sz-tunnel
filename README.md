@@ -1,15 +1,50 @@
-# Android GUI for [AmneziaWG](https://amnezia.org/learn-more/31_amneziawg)
+# SZ Tunnel
 
-**[Download from the Play Store](https://play.google.com/store/apps/details?id=org.amnezia.awg)**
+An Android client for [AmneziaWG](https://docs.amnezia.org/documentation/amnezia-wg/) and WireGuard tunnels, with
+per-app control. It is a fork of [amneziawg-android](https://github.com/amnezia-vpn/amneziawg-android).
 
-This is an Android GUI for [AmneziaWG](https://amnezia.org/learn-more/31_amneziawg).
+## What it adds
+
+Open **Apps** (the grid icon on the main screen). The choices apply to every tunnel.
+
+- **All apps except…** Every app goes through the tunnel except the ones you list, which connect directly.
+  On first start the list is filled with the installed apps from a built-in suggested list
+  ([SuggestedApps.kt](ui/src/main/java/org/amnezia/awg/model/SuggestedApps.kt)). A suggested app you install later
+  joins the list once; an app you remove from the list stays removed.
+- **Only chosen apps.** Only the apps you list go through the tunnel. This mode keeps its own list.
+- **Block internet for some apps** (off by default, works in both modes). The apps you choose can't reach
+  the internet at all while a tunnel is on. Needs Android 10 or later.
+
+The app picker has a search bar, a button that selects every app whose name contains Chinese characters,
+a button that selects the suggested apps, and a filter to show apps that have no home-screen icon.
+
+Changing these settings while a tunnel is connected reconnects it when you leave the Apps screen.
+
+## How blocking works
+
+Blocked apps are routed into the tunnel like any other app. Before a packet is encrypted, the tunnel asks
+Android which app owns the connection (`ConnectivityManager.getConnectionOwnerUid`, once per connection, cached)
+and drops the packet if that app is blocked. Their connections never leave the phone (name lookups, which
+Android makes on their behalf, still go out). The check only runs when at least one app is blocked. See
+[appblock.go](tunnel/tools/libwg-go/appblock.go) and `applyAppRouting` in
+[GoBackend.java](tunnel/src/main/java/org/amnezia/awg/backend/GoBackend.java).
+
+The per-tunnel "Applications" lists in imported configs are ignored: the Apps screen decides.
+App routing applies to the userspace backend, which is what non-rooted phones use.
 
 ## Building
 
 ```
-$ git clone --recurse-submodules https://github.com/amnezia-vpn/amneziawg-android
-$ cd amneziawg-android
-$ ./gradlew assembleRelease
+git clone --recurse-submodules https://github.com/casimir-engineering/sz-tunnel
+cd sz-tunnel
+./gradlew :ui:assembleDebug
 ```
 
-macOS users may need [flock(1)](https://github.com/discoteq/flock).
+macOS needs [flock(1)](https://github.com/discoteq/flock) (`brew install flock`).
+
+The application id is `com.intuition.sztunnel` (`szTunnelApplicationId` in `gradle.properties`), so it installs
+next to AmneziaWG without replacing it.
+
+## License
+
+Apache License 2.0, like the upstream project. See [COPYING](COPYING).
