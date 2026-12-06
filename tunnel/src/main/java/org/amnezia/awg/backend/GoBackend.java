@@ -46,6 +46,7 @@ public final class GoBackend implements Backend {
     private static final int DNS_RESOLUTION_RETRIES = 10;
     private static final String TAG = "AmneziaWG/GoBackend";
     @Nullable private static AlwaysOnCallback alwaysOnCallback;
+    @Nullable private static volatile AppRouting appRouting;
     private static GhettoCompletableFuture<VpnService> vpnService = new GhettoCompletableFuture<>();
     private final Context context;
     @Nullable private Config currentConfig;
@@ -376,11 +377,20 @@ public final class GoBackend implements Backend {
             final VpnService.Builder builder = service.getBuilder();
             builder.setSession(tunnel.getName());
 
-            for (final String excludedApplication : config.getInterface().getExcludedApplications())
-                builder.addDisallowedApplication(excludedApplication);
+            final AppRouting routing = appRouting;
+            final int[] blockedUids;
+            if (routing != null) {
+                blockedUids = applyAppRouting(builder, routing);
+            } else {
+                blockedUids = new int[0];
+                for (final String excludedApplication : config.getInterface().getExcludedApplications())
+                    builder.addDisallowedApplication(excludedApplication);
 
-            for (final String includedApplication : config.getInterface().getIncludedApplications())
-                builder.addAllowedApplication(includedApplication);
+                for (final String includedApplication : config.getInterface().getIncludedApplications())
+                    builder.addAllowedApplication(includedApplication);
+            }
+            setConnectivityManager(context.getSystemService(android.net.ConnectivityManager.class));
+            awgSetBlockedUids(blockedUids);
 
             for (final InetNetwork addr : config.getInterface().getAddresses())
                 builder.addAddress(addr.getAddress(), addr.getMask());
@@ -447,6 +457,74 @@ public final class GoBackend implements Backend {
         }
 
         tunnel.onStateChange(state);
+    }
+
+    /**
+     * Which apps use the tunnel, set once by the app for all tunnels. When set, it replaces the
+     * per-tunnel IncludedApplications / ExcludedApplications.
+     */
+    public interface AppRouting {
+        /** true: only {@link #chosenApps()} use the tunnel. false: every app except {@link #chosenApps()} does. */
+        boolean onlyChosenApps();
+
+        Set<String> chosenApps();
+
+        /** Apps that get no internet at all while a tunnel is on; empty when blocking is off. */
+        Set<String> blockedApps();
+    }
+
+    public static void setAppRouting(@Nullable final AppRouting routing) {
+        appRouting = routing;
+    }
+
+    /** Sets which apps enter the tunnel and returns the uids of the blocked apps. */
+    private int[] applyAppRouting(final android.net.VpnService.Builder builder, final AppRouting routing) {
+        final android.content.pm.PackageManager pm = context.getPackageManager();
+        // Blocked apps must enter the tunnel, where their packets are dropped (see appblock.go).
+        final java.util.LinkedHashMap<String, Integer> blocked = new java.util.LinkedHashMap<>();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            for (final String pkg : routing.blockedApps()) {
+                try {
+                    blocked.put(pkg, pm.getApplicationInfo(pkg, 0).uid);
+                } catch (final android.content.pm.PackageManager.NameNotFoundException ignored) {
+                }
+            }
+        }
+        if (routing.onlyChosenApps()) {
+            final java.util.LinkedHashSet<String> allowed = new java.util.LinkedHashSet<>(routing.chosenApps());
+            allowed.addAll(blocked.keySet());
+            boolean any = false;
+            for (final String pkg : allowed) {
+                try {
+                    builder.addAllowedApplication(pkg);
+                    any = true;
+                } catch (final android.content.pm.PackageManager.NameNotFoundException ignored) {
+                }
+            }
+            // With no app allowed, Android would send every app through the tunnel: keep it to this app instead.
+            if (!any) {
+                try {
+                    builder.addAllowedApplication(context.getPackageName());
+                } catch (final android.content.pm.PackageManager.NameNotFoundException ignored) {
+                }
+            }
+        } else {
+            for (final String pkg : routing.chosenApps()) {
+                if (blocked.containsKey(pkg))
+                    continue;
+                try {
+                    builder.addDisallowedApplication(pkg);
+                } catch (final android.content.pm.PackageManager.NameNotFoundException ignored) {
+                }
+            }
+        }
+        final int[] uids = new int[blocked.size()];
+        int i = 0;
+        for (final int uid : blocked.values())
+            uids[i++] = uid;
+        Log.i(TAG, "App routing: " + (routing.onlyChosenApps() ? "only chosen" : "all except chosen")
+                + ", " + routing.chosenApps().size() + " chosen, " + uids.length + " blocked");
+        return uids;
     }
 
     /**

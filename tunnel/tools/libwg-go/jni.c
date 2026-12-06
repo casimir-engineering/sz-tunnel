@@ -14,6 +14,72 @@ extern int awgGetSocketV4(int handle);
 extern int awgGetSocketV6(int handle);
 extern char *awgGetConfig(int handle);
 extern char *awgVersion();
+extern void awgSetBlockedUids(int *uids, int n);
+
+/* SZ Tunnel: lets the Go side ask Java which app owns a connection (see appblock.go). */
+static JavaVM *g_vm;
+static jclass g_backend;
+static jmethodID g_owner_uid;
+
+JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved)
+{
+	JNIEnv *env;
+	g_vm = vm;
+	if ((*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK)
+		return JNI_ERR;
+	jclass c = (*env)->FindClass(env, "org/amnezia/awg/GoBackend");
+	if (c) {
+		g_backend = (*env)->NewGlobalRef(env, c);
+		g_owner_uid = (*env)->GetStaticMethodID(env, g_backend, "ownerUid", "(I[BI[BI)I");
+	}
+	if ((*env)->ExceptionCheck(env))
+		(*env)->ExceptionClear(env);
+	return JNI_VERSION_1_6;
+}
+
+int awgOwnerUid(int proto, const unsigned char *src, int src_len, int sport, const unsigned char *dst, int dst_len, int dport)
+{
+	JNIEnv *env;
+	int attached = 0;
+	jint uid = -1;
+	if (!g_vm || !g_backend || !g_owner_uid)
+		return -1;
+	jint st = (*g_vm)->GetEnv(g_vm, (void **)&env, JNI_VERSION_1_6);
+	if (st == JNI_EDETACHED) {
+		if ((*g_vm)->AttachCurrentThread(g_vm, &env, NULL) != JNI_OK)
+			return -1;
+		attached = 1;
+	} else if (st != JNI_OK) {
+		return -1;
+	}
+	jbyteArray s = (*env)->NewByteArray(env, src_len);
+	jbyteArray d = (*env)->NewByteArray(env, dst_len);
+	if (s && d) {
+		(*env)->SetByteArrayRegion(env, s, 0, src_len, (const jbyte *)src);
+		(*env)->SetByteArrayRegion(env, d, 0, dst_len, (const jbyte *)dst);
+		uid = (*env)->CallStaticIntMethod(env, g_backend, g_owner_uid, proto, s, sport, d, dport);
+		if ((*env)->ExceptionCheck(env)) {
+			(*env)->ExceptionClear(env);
+			uid = -1;
+		}
+	}
+	if (s)
+		(*env)->DeleteLocalRef(env, s);
+	if (d)
+		(*env)->DeleteLocalRef(env, d);
+	if (attached)
+		(*g_vm)->DetachCurrentThread(g_vm);
+	return uid;
+}
+
+JNIEXPORT void JNICALL Java_org_amnezia_awg_GoBackend_awgSetBlockedUids(JNIEnv *env, jclass c, jintArray uids)
+{
+	jsize n = uids ? (*env)->GetArrayLength(env, uids) : 0;
+	jint *p = n ? (*env)->GetIntArrayElements(env, uids, NULL) : NULL;
+	awgSetBlockedUids((int *)p, n);
+	if (p)
+		(*env)->ReleaseIntArrayElements(env, uids, p, JNI_ABORT);
+}
 
 JNIEXPORT jint JNICALL Java_org_amnezia_awg_GoBackend_awgTurnOn(JNIEnv *env, jclass c, jstring ifname, jint tun_fd, jstring settings)
 {
