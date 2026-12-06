@@ -2,6 +2,12 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/menu_app_routing"
+        android:icon="@drawable/ic_apps"
+        android:orderInCategory="900"
+        android:title="@string/app_routing_title"
+        app:showAsAction="always" />
+    <item
         android:id="@+id/menu_settings"
         android:alphabeticShortcut="s"
         android:icon="@drawable/ic_settings"

@@ -21,6 +21,7 @@ import org.amnezia.awg.backend.Backend
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.backend.AwgQuickBackend
 import org.amnezia.awg.configStore.FileConfigStore
+import org.amnezia.awg.model.AppRoutingStore
 import org.amnezia.awg.model.TunnelManager
 import org.amnezia.awg.util.NetworkState
 import org.amnezia.awg.util.NetworkType
@@ -50,6 +51,7 @@ class Application : android.app.Application() {
     private lateinit var toolsInstaller: ToolsInstaller
     private lateinit var tunnelManager: TunnelManager
     private lateinit var networkState: NetworkState
+    private lateinit var appRouting: AppRoutingStore
 
     override fun attachBaseContext(context: Context) {
         super.attachBaseContext(context)
@@ -109,6 +111,9 @@ class Application : android.app.Application() {
         } else {
             AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
         }
+        appRouting = AppRoutingStore(applicationContext)
+        GoBackend.setAppRouting(appRouting)
+        coroutineScope.launch(Dispatchers.IO) { appRouting.addNewlyInstalledSuggestions() }
         tunnelManager = TunnelManager(FileConfigStore(applicationContext))
         tunnelManager.onCreate()
 
@@ -144,6 +149,21 @@ class Application : android.app.Application() {
      * Called when network changes (e.g., WiFi to Mobile or vice versa).
      * Reconnects active tunnels to ensure VPN connection works on new network.
      */
+    /** Brings connected tunnels down and up again so new app settings take effect. */
+    fun restartActiveTunnels() {
+        coroutineScope.launch {
+            try {
+                for (tunnel in tunnelManager.getTunnels().filter { it.state == org.amnezia.awg.backend.Tunnel.State.UP }) {
+                    tunnel.setStateAsync(org.amnezia.awg.backend.Tunnel.State.DOWN)
+                    kotlinx.coroutines.delay(300)
+                    tunnel.setStateAsync(org.amnezia.awg.backend.Tunnel.State.UP)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to restart tunnels after an app settings change", e)
+            }
+        }
+    }
+
     private fun onNetworkChange(oldType: NetworkType, newType: NetworkType) {
         Log.i(TAG, "onNetworkChange called: $oldType -> $newType")
         
@@ -206,6 +226,8 @@ class Application : android.app.Application() {
         fun getCoroutineScope() = get().coroutineScope
 
         fun getNetworkState() = get().networkState
+
+        fun getAppRouting() = get().appRouting
     }
 
     init {

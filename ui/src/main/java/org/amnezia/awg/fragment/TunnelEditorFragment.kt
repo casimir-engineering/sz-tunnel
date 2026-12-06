@@ -166,6 +166,9 @@ class TunnelEditorFragment : BaseFragment(), MenuProvider {
 
     @Suppress("UNUSED_PARAMETER")
     fun onRequestSetExcludedIncludedApplications(view: View?) {
+        // App choices live on one screen for all tunnels; the per-tunnel lists are not used.
+        startActivity(android.content.Intent(requireContext(), org.amnezia.awg.activity.AppRoutingActivity::class.java))
+        return
         if (binding != null) {
             var isExcluded = true
             var selectedApps = ArrayList(binding!!.config!!.`interface`.excludedApplications)
