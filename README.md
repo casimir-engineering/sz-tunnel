@@ -25,7 +25,9 @@ Changing these settings while a tunnel is connected reconnects it when you leave
 Blocked apps are routed into the tunnel like any other app. Before a packet is encrypted, the tunnel asks
 Android which app owns the connection (`ConnectivityManager.getConnectionOwnerUid`, once per connection, cached)
 and drops the packet if that app is blocked. Their connections never leave the phone (name lookups, which
-Android makes on their behalf, still go out). The check only runs when at least one app is blocked. See
+Android makes on their behalf, still go out). The check only runs when at least one app is blocked.
+Blocking covers the addresses the tunnel carries: with `AllowedIPs = 0.0.0.0/0, ::/0` that is everything, while a
+split tunnel leaves blocked apps able to reach the addresses it doesn't carry. See
 [appblock.go](tunnel/tools/libwg-go/appblock.go) and `applyAppRouting` in
 [GoBackend.java](tunnel/src/main/java/org/amnezia/awg/backend/GoBackend.java).
 

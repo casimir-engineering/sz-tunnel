@@ -35,6 +35,8 @@
             android:layout_height="wrap_content"
             android:hint="@string/picker_search_hint"
             android:imeOptions="actionSearch"
+            android:paddingTop="14dp"
+            android:paddingBottom="14dp"
             android:inputType="text"
             android:maxLines="1" />
     </com.google.android.material.textfield.TextInputLayout>
