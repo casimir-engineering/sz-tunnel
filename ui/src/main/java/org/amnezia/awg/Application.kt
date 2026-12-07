@@ -82,7 +82,12 @@ class Application : android.app.Application() {
         }
         if (backend == null) {
             backend = GoBackend(applicationContext)
-            GoBackend.setAlwaysOnCallback { get().applicationScope.launch { get().tunnelManager.restoreState(true) } }
+            GoBackend.setAlwaysOnCallback {
+                get().applicationScope.launch {
+                    get().tunnelManager.restoreState(true)
+                    get().refreshBlocking()
+                }
+            }
         }
         return backend
     }
@@ -160,6 +165,20 @@ class Application : android.app.Application() {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to restart tunnels after an app settings change", e)
+            }
+        }
+    }
+
+    /**
+     * Applies "block internet when no tunnel is connected" when no tunnel is up: after its settings change, and
+     * once the app has started (which also happens at boot). Never asks for VPN permission.
+     */
+    fun refreshBlocking() {
+        coroutineScope.launch(Dispatchers.IO) {
+            try {
+                (getBackend() as? GoBackend)?.refreshBlocking()
+            } catch (e: Throwable) {
+                Log.e(TAG, "Failed to apply blocking while disconnected", e)
             }
         }
     }

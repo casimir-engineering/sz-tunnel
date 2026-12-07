@@ -31,6 +31,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 import androidx.annotation.Nullable;
 import androidx.collection.ArraySet;
@@ -54,6 +55,10 @@ public final class GoBackend implements Backend {
     private int currentTunnelHandle = -1;
     @Nullable private Thread statusThread;
     @Nullable private StatusCallback statusCallback;
+    /** The interface that cuts apps off while no tunnel is up ("block when disconnected"), or null. */
+    private final AtomicReference<ParcelFileDescriptor> blockingTun = new AtomicReference<>();
+    /** What {@link #blockingTun} was built from, to skip rebuilding an identical one. */
+    private volatile String blockingKey = "";
 
     /**
      * Public constructor for GoBackend.
@@ -295,7 +300,7 @@ public final class GoBackend implements Backend {
      * @throws Exception Exception raised while changing tunnel state.
      */
     @Override
-    public State setState(final Tunnel tunnel, State state, @Nullable final Config config) throws Exception {
+    public synchronized State setState(final Tunnel tunnel, State state, @Nullable final Config config) throws Exception {
         final State originalState = getState(tunnel);
 
         if (state == State.TOGGLE)
@@ -310,8 +315,14 @@ public final class GoBackend implements Backend {
             try {
                 setStateInternal(tunnel, config, state);
             } catch (final Exception e) {
-                if (originalTunnel != null)
-                    setStateInternal(originalTunnel, originalConfig, State.UP);
+                try {
+                    if (originalTunnel != null)
+                        setStateInternal(originalTunnel, originalConfig, State.UP);
+                } finally {
+                    // A failed start may have replaced the blocking interface: put it back.
+                    if (currentTunnel == null && blockingTun.get() == null)
+                        holdBlocking();
+                }
                 throw e;
             }
         } else if (state == State.DOWN && tunnel == currentTunnel) {
@@ -331,20 +342,7 @@ public final class GoBackend implements Backend {
             if (VpnService.prepare(context) != null)
                 throw new BackendException(Reason.VPN_NOT_AUTHORIZED);
 
-            final VpnService service;
-            if (!vpnService.isDone()) {
-                Log.d(TAG, "Requesting to start VpnService");
-                context.startService(new Intent(context, VpnService.class));
-            }
-
-            try {
-                service = vpnService.get(2, TimeUnit.SECONDS);
-            } catch (final TimeoutException e) {
-                final Exception be = new BackendException(Reason.UNABLE_TO_START_VPN);
-                be.initCause(e);
-                throw be;
-            }
-            service.setOwner(this);
+            final VpnService service = startVpnService();
 
             if (currentTunnelHandle != -1) {
                 Log.w(TAG, "Tunnel already up");
@@ -442,6 +440,8 @@ public final class GoBackend implements Backend {
             try (final ParcelFileDescriptor tun = builder.establish()) {
                 if (tun == null)
                     throw new BackendException(Reason.TUN_CREATION_ERROR);
+                // The tunnel's interface has taken over from the blocking one, if any; nothing leaked in between.
+                closeBlocking();
                 Log.d(TAG, "Go backend " + awgVersion());
                 currentTunnelHandle = awgTurnOn(tunnel.getName(), tun.detachFd(), goConfig);
             }
@@ -465,13 +465,137 @@ public final class GoBackend implements Backend {
             currentTunnel = null;
             currentTunnelHandle = -1;
             currentConfig = null;
+            // Bring the blocking interface up before the tunnel's goes, so apps never connect directly in between.
+            final boolean blocking = holdBlocking();
             awgTurnOff(handleToClose);
-            try {
-                vpnService.get(0, TimeUnit.NANOSECONDS).stopSelf();
-            } catch (final TimeoutException ignored) { }
+            if (!blocking) {
+                try {
+                    vpnService.get(0, TimeUnit.NANOSECONDS).stopSelf();
+                } catch (final TimeoutException ignored) { }
+            }
         }
 
         tunnel.onStateChange(state);
+    }
+
+    private VpnService startVpnService() throws Exception {
+        if (!vpnService.isDone()) {
+            Log.d(TAG, "Requesting to start VpnService");
+            context.startService(new Intent(context, VpnService.class));
+        }
+        final VpnService service;
+        try {
+            service = vpnService.get(2, TimeUnit.SECONDS);
+        } catch (final TimeoutException e) {
+            final Exception be = new BackendException(Reason.UNABLE_TO_START_VPN);
+            be.initCause(e);
+            throw be;
+        }
+        service.setOwner(this);
+        return service;
+    }
+
+    /**
+     * Applies "block internet when no tunnel is connected" after its settings changed or when the app starts:
+     * with no tunnel up, brings the blocking interface up, rebuilds it or closes it. Does nothing while a
+     * tunnel is up (the tunnel going down applies it). Never asks for VPN permission.
+     */
+    public synchronized void refreshBlocking() {
+        if (currentTunnel != null)
+            return;
+        if (!holdBlocking() && closeBlocking()) {
+            try {
+                vpnService.get(0, TimeUnit.NANOSECONDS).stopSelf();
+            } catch (final Exception ignored) { }
+        }
+    }
+
+    /** true when blocking is on and its interface is up (built now or kept as it was). */
+    private boolean holdBlocking() {
+        final AppRouting routing = appRouting;
+        if (routing == null || !routing.blockWhenDisconnected())
+            return false;
+        if (VpnService.prepare(context) != null) {
+            Log.w(TAG, "Not blocking while disconnected: VPN permission not granted");
+            return false;
+        }
+        final boolean all = routing.blockAllWhenDisconnected();
+        final java.util.TreeSet<String> apps = new java.util.TreeSet<>();
+        if (!all) {
+            final android.content.pm.PackageManager pm = context.getPackageManager();
+            for (final String pkg : routing.appsBlockedWhenDisconnected()) {
+                if (pkg.equals(context.getPackageName()))
+                    continue;
+                try {
+                    pm.getApplicationInfo(pkg, 0);
+                    apps.add(pkg);
+                } catch (final android.content.pm.PackageManager.NameNotFoundException ignored) {
+                }
+            }
+            if (apps.isEmpty())
+                return false; // Android would take "no app allowed" as every app
+        }
+        final boolean allowLocal = routing.allowLocalNetwork();
+        final String key = all + "|" + allowLocal + "|" + apps;
+        if (key.equals(blockingKey) && blockingTun.get() != null)
+            return true;
+        try {
+            final VpnService service = startVpnService();
+            final VpnService.Builder builder = service.getBuilder();
+            builder.setSession(routing.blockingSessionName(all));
+            if (all)
+                builder.addDisallowedApplication(context.getPackageName());
+            else
+                for (final String pkg : apps)
+                    builder.addAllowedApplication(pkg);
+            // Addresses from the documentation ranges: nothing behind them, nothing on a real network.
+            builder.addAddress("192.0.2.1", 32);
+            builder.addAddress("2001:db8::1", 128);
+            // Name lookups go into the interface too, so they fail instead of going out.
+            builder.addDnsServer("192.0.2.1");
+            final java.util.List<LocalNetworkRoutes.Route> routes = new java.util.ArrayList<>();
+            routes.add(LocalNetworkRoutes.parse("0.0.0.0/0"));
+            routes.add(LocalNetworkRoutes.parse("::/0"));
+            for (final LocalNetworkRoutes.Route r : allowLocal
+                    ? LocalNetworkRoutes.withoutLocal(routes, Collections.emptyList()) : routes)
+                builder.addRoute(r.inetAddress(), r.prefix);
+            builder.setMtu(1280);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                builder.setMetered(false);
+            // Packets are never read: the kernel drops them once its small queue is full, without holding
+            // on to the senders' buffers, so nothing waits on this interface.
+            final ParcelFileDescriptor tun = builder.establish();
+            if (tun == null)
+                return false;
+            final ParcelFileDescriptor old = blockingTun.getAndSet(tun);
+            blockingKey = key;
+            if (old != null)
+                closeQuietly(old); // after the new interface took over
+            Log.i(TAG, "Blocking while disconnected: " + (all ? "all apps" : apps.size() + " apps")
+                    + (allowLocal ? ", local network allowed" : ""));
+            return true;
+        } catch (final Exception e) {
+            Log.e(TAG, "Could not block while disconnected", e);
+            return false;
+        }
+    }
+
+    /** Closes the blocking interface; true if there was one. */
+    private boolean closeBlocking() {
+        final ParcelFileDescriptor old = blockingTun.getAndSet(null);
+        blockingKey = "";
+        if (old == null)
+            return false;
+        closeQuietly(old);
+        Log.i(TAG, "Blocking interface closed");
+        return true;
+    }
+
+    private static void closeQuietly(final ParcelFileDescriptor pfd) {
+        try {
+            pfd.close();
+        } catch (final java.io.IOException ignored) {
+        }
     }
 
     /**
@@ -489,6 +613,17 @@ public final class GoBackend implements Backend {
 
         /** true: devices on the local network (private, link-local and multicast addresses) are reached directly. */
         boolean allowLocalNetwork();
+
+        /** true: while no tunnel is up, apps get no internet (all of them, or {@link #appsBlockedWhenDisconnected()}). */
+        boolean blockWhenDisconnected();
+
+        /** true: every app but this one is blocked while disconnected; false: only {@link #appsBlockedWhenDisconnected()}. */
+        boolean blockAllWhenDisconnected();
+
+        Set<String> appsBlockedWhenDisconnected();
+
+        /** What Android shows as the name of the blocking connection. */
+        String blockingSessionName(boolean allApps);
     }
 
     public static void setAppRouting(@Nullable final AppRouting routing) {
@@ -601,6 +736,7 @@ public final class GoBackend implements Backend {
         @Override
         public void onDestroy() {
             if (owner != null) {
+                owner.closeBlocking();
                 final Tunnel tunnel = owner.currentTunnel;
                 if (tunnel != null) {
                     if (owner.currentTunnelHandle != -1)

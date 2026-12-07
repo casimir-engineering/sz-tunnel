@@ -148,6 +148,7 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
             haveLoaded = true
             restoreState(true)
             tunnels.complete(tunnelMap)
+            get().refreshBlocking()
         }
     }
 

@@ -12,12 +12,15 @@ Open **Apps** (the grid icon on the main screen). The choices apply to every tun
   ([SuggestedApps.kt](ui/src/main/java/org/amnezia/awg/model/SuggestedApps.kt)). A suggested app you install later
   joins the list once; an app you remove from the list stays removed.
 - **Only chosen apps.** Only the apps you list go through the tunnel. This mode keeps its own list.
-- **Block internet for some apps** (off by default, works in both modes). The apps you choose can't reach
-  the internet at all while a tunnel is on. Needs Android 10 or later.
 - **Allow local network** (on by default). Private, link-local and multicast addresses (10/8, 172.16/12,
   192.168/16, 169.254/16, 224/4, fc00::/7, fe80::/10, ff00::/8) stay outside the tunnel, so devices on the same
   Wi-Fi stay reachable. Routes the config gives inside those ranges (such as the tunnel's own subnet) and the
   tunnel's DNS servers still go through the tunnel. Blocked apps can still reach the local network.
+- **Block internet when no tunnel is connected** (off by default). When you turn the tunnel off, or it fails to
+  start, apps stay offline until a tunnel connects: either **all apps** (except SZ Tunnel itself) or **only
+  chosen** apps, from a list of its own. It also applies after the phone restarts. Works on every Android version.
+- **Block internet while a tunnel is connected** (off by default, works in both modes). The apps you choose
+  can't reach the internet at all while a tunnel is on. Needs Android 10 or later.
 
 The app picker has a search bar, a button that selects every app whose name contains Chinese characters,
 a button that selects the suggested apps, and a filter to show apps that have no home-screen icon.
@@ -34,6 +37,13 @@ Blocking covers the addresses the tunnel carries: with `AllowedIPs = 0.0.0.0/0, 
 split tunnel leaves blocked apps able to reach the addresses it doesn't carry. See
 [appblock.go](tunnel/tools/libwg-go/appblock.go) and `applyAppRouting` in
 [GoBackend.java](tunnel/src/main/java/org/amnezia/awg/backend/GoBackend.java).
+
+Blocking when no tunnel is connected uses Android's VPN too: with no tunnel up, the app keeps a VPN connection
+named "Internet blocked until a tunnel connects" whose interface takes every route (minus the local ranges when
+local network is allowed) and is never read, so the packets go nowhere. It covers every app but SZ Tunnel, or only
+the chosen apps. A tunnel's interface replaces it before it closes, and it replaces a tunnel's interface before
+that one closes, so nothing connects directly in between. It comes up when the app starts (including at boot)
+only if VPN permission was already granted; turning the option on asks for it.
 
 The per-tunnel "Applications" lists in imported configs are ignored: the Apps screen decides.
 App routing applies to the userspace backend, which is what non-rooted phones use.

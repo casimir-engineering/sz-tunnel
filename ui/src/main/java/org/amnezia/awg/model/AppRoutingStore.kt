@@ -6,12 +6,14 @@ package org.amnezia.awg.model
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import org.amnezia.awg.R
 import org.amnezia.awg.backend.GoBackend
 
 /**
  * Which apps use the tunnel, for every tunnel: either all apps except a list, or only a list.
  * Each mode keeps its own list. Separately, some apps can have their internet cut off completely
- * (off by default); that works in both modes while a tunnel is connected.
+ * (off by default); that works in both modes while a tunnel is connected. And while no tunnel is connected,
+ * all apps or a chosen few can be kept off the internet (off by default).
  */
 class AppRoutingStore(context: Context) : GoBackend.AppRouting {
     private val appContext = context.applicationContext
@@ -28,6 +30,15 @@ class AppRoutingStore(context: Context) : GoBackend.AppRouting {
     var allowLocalNetwork: Boolean
         get() = prefs.getBoolean(KEY_ALLOW_LOCAL, true)
         set(value) = prefs.edit().putBoolean(KEY_ALLOW_LOCAL, value).apply()
+
+    var blockWhenDisconnected: Boolean
+        get() = prefs.getBoolean(KEY_BLOCK_DISCONNECTED, false)
+        set(value) = prefs.edit().putBoolean(KEY_BLOCK_DISCONNECTED, value).apply()
+
+    /** While disconnected: true blocks every app, false only [LIST_BLOCKED_DISCONNECTED]. */
+    var blockAllWhenDisconnected: Boolean
+        get() = prefs.getBoolean(KEY_BLOCK_DISCONNECTED_ALL, true)
+        set(value) = prefs.edit().putBoolean(KEY_BLOCK_DISCONNECTED_ALL, value).apply()
 
     fun list(which: String): Set<String> {
         if (which == LIST_EXCEPT) addNewlyInstalledSuggestions()
@@ -69,16 +80,24 @@ class AppRoutingStore(context: Context) : GoBackend.AppRouting {
     override fun chosenApps(): Set<String> = list(currentListKey)
     override fun blockedApps(): Set<String> = if (blockEnabled) list(LIST_BLOCKED) else emptySet()
     override fun allowLocalNetwork(): Boolean = allowLocalNetwork
+    override fun blockWhenDisconnected(): Boolean = blockWhenDisconnected
+    override fun blockAllWhenDisconnected(): Boolean = blockAllWhenDisconnected
+    override fun appsBlockedWhenDisconnected(): Set<String> = list(LIST_BLOCKED_DISCONNECTED)
+    override fun blockingSessionName(allApps: Boolean): String =
+        appContext.getString(if (allApps) R.string.blocking_session_all else R.string.blocking_session_chosen)
 
     companion object {
         const val LIST_EXCEPT = "list_except"
         const val LIST_ONLY = "list_only"
         const val LIST_BLOCKED = "list_blocked"
+        const val LIST_BLOCKED_DISCONNECTED = "list_blocked_disconnected"
         private const val KEY_MODE = "mode"
         private const val MODE_EXCEPT = "except"
         private const val MODE_ONLY = "only"
         private const val KEY_BLOCK_ENABLED = "block_enabled"
         private const val KEY_ALLOW_LOCAL = "allow_local_network"
+        private const val KEY_BLOCK_DISCONNECTED = "block_disconnected"
+        private const val KEY_BLOCK_DISCONNECTED_ALL = "block_disconnected_all"
         private const val KEY_SEEN_SUGGESTED = "seen_suggested"
     }
 }

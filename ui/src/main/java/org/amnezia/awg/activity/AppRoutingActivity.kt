@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.appbar.MaterialToolbar
@@ -19,9 +20,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.amnezia.awg.Application
 import org.amnezia.awg.R
+import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.model.AppRoutingStore
 
-/** Which apps use the tunnel, and which apps have no internet at all. Applies to every tunnel. */
+/**
+ * Which apps use the tunnel, the local network, and blocking (with no tunnel connected, and per app while one is).
+ * Applies to every tunnel.
+ */
 class AppRoutingActivity : AppCompatActivity() {
     private val store get() = Application.getAppRouting()
     private var appliedSignature = ""
@@ -35,6 +40,16 @@ class AppRoutingActivity : AppCompatActivity() {
     private lateinit var blockHelp: TextView
     private lateinit var blockRow: View
     private lateinit var blockSummary: TextView
+    private lateinit var offlineSwitch: MaterialSwitch
+    private lateinit var offlineGroup: MaterialButtonToggleGroup
+    private lateinit var offlineRow: View
+    private lateinit var offlineSummary: TextView
+
+    /** Turning on blocking without a tunnel needs the VPN permission; a refusal turns the switch back off. */
+    private val vpnPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        openingPicker = false
+        if (GoBackend.VpnService.prepare(this) != null) offlineSwitch.isChecked = false
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,6 +63,10 @@ class AppRoutingActivity : AppCompatActivity() {
         blockHelp = findViewById(R.id.block_help)
         blockRow = findViewById(R.id.block_row)
         blockSummary = findViewById(R.id.block_summary)
+        offlineSwitch = findViewById(R.id.offline_switch)
+        offlineGroup = findViewById(R.id.offline_group)
+        offlineRow = findViewById(R.id.offline_row)
+        offlineSummary = findViewById(R.id.offline_summary)
 
         appliedSignature = savedInstanceState?.getString(KEY_SIGNATURE) ?: signature()
 
@@ -67,6 +86,22 @@ class AppRoutingActivity : AppCompatActivity() {
             refresh()
         }
 
+        offlineSwitch.isChecked = store.blockWhenDisconnected
+        offlineSwitch.setOnCheckedChangeListener { _, checked ->
+            store.blockWhenDisconnected = checked
+            if (checked) GoBackend.VpnService.prepare(this)?.let {
+                openingPicker = true
+                vpnPermission.launch(it)
+            }
+            refresh()
+        }
+        offlineGroup.check(if (store.blockAllWhenDisconnected) R.id.offline_all else R.id.offline_chosen)
+        offlineGroup.addOnButtonCheckedListener { _, id, checked ->
+            if (!checked) return@addOnButtonCheckedListener
+            store.blockAllWhenDisconnected = id == R.id.offline_all
+            refresh()
+        }
+
         findViewById<MaterialSwitch>(R.id.local_switch).apply {
             isChecked = store.allowLocalNetwork
             setOnCheckedChangeListener { _, checked -> store.allowLocalNetwork = checked }
@@ -75,7 +110,10 @@ class AppRoutingActivity : AppCompatActivity() {
         findViewById<View>(R.id.list_row).setOnClickListener {
             openPicker(store.currentListKey, listTitle.text.toString())
         }
-        blockRow.setOnClickListener { openPicker(AppRoutingStore.LIST_BLOCKED, getString(R.string.block_list)) }
+        blockRow.setOnClickListener { openPicker(AppRoutingStore.LIST_BLOCKED, getString(R.string.block_picker_title)) }
+        offlineRow.setOnClickListener {
+            openPicker(AppRoutingStore.LIST_BLOCKED_DISCONNECTED, getString(R.string.offline_picker_title))
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -97,6 +135,8 @@ class AppRoutingActivity : AppCompatActivity() {
             appliedSignature = now
             Application.get().restartActiveTunnels()
         }
+        // Without a tunnel, brings blocking up, changes it or ends it; does nothing when nothing changed.
+        Application.get().refreshBlocking()
     }
 
     private fun openPicker(list: String, title: String) {
@@ -115,11 +155,18 @@ class AppRoutingActivity : AppCompatActivity() {
         modeHelp.setText(if (only) R.string.routing_mode_only_help else R.string.routing_mode_except_help)
         listTitle.setText(if (only) R.string.routing_list_only else R.string.routing_list_except)
         blockRow.visibility = if (blockSwitch.isChecked) View.VISIBLE else View.GONE
+        val offline = offlineSwitch.isChecked
+        offlineGroup.visibility = if (offline) View.VISIBLE else View.GONE
+        offlineRow.visibility = if (offline && !store.blockAllWhenDisconnected) View.VISIBLE else View.GONE
         lifecycleScope.launch {
             val chosen = withContext(Dispatchers.IO) { summarize(store.list(store.currentListKey)) }
             val blocked = withContext(Dispatchers.IO) { summarize(store.list(AppRoutingStore.LIST_BLOCKED)) }
+            val offlineBlocked = withContext(Dispatchers.IO) {
+                summarize(store.list(AppRoutingStore.LIST_BLOCKED_DISCONNECTED))
+            }
             listSummary.text = chosen
             blockSummary.text = blocked
+            offlineSummary.text = offlineBlocked
         }
     }
 
