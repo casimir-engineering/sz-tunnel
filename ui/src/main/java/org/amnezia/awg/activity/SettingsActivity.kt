@@ -13,6 +13,8 @@ import androidx.fragment.app.commit
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import com.intuition.updates.UpdateActivity
+import com.intuition.updates.Updater
 import org.amnezia.awg.Application
 import org.amnezia.awg.QuickTileService
 import org.amnezia.awg.R
@@ -48,10 +50,32 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     class SettingsFragment : PreferenceFragmentCompat() {
+        private val updateWatch = Updater.Listener { showUpdateRow() }
+
+        override fun onResume() {
+            super.onResume()
+            showUpdateRow()
+            Updater.setListener(updateWatch)
+        }
+
+        override fun onPause() {
+            Updater.clearListener(updateWatch)
+            super.onPause()
+        }
+
+        private fun showUpdateRow() {
+            val row = preferenceManager.findPreference<Preference>("check_updates") ?: return
+            val r = Updater.offer
+            val newer = r != null && r.version != Updater.skipped(requireContext())
+                    && Updater.status == Updater.Status.AVAILABLE
+            row.title = if (newer) getString(R.string.update_available, r!!.version) else getString(R.string.check_for_updates)
+            row.summary = if (newer) getString(R.string.update_see_whats_new) else null
+        }
+
         override fun onCreatePreferences(savedInstanceState: Bundle?, key: String?) {
             preferenceManager.preferenceDataStore = PreferencesPreferenceDataStore(lifecycleScope, Application.getPreferencesDataStore())
             addPreferencesFromResource(R.xml.preferences)
-            preferenceScreen.initialExpandedChildrenCount = 5
+            preferenceScreen.initialExpandedChildrenCount = 6
 
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || QuickTileService.isAdded) {
                 val quickTile = preferenceManager.findPreference<Preference>("quick_tile")
@@ -80,6 +104,10 @@ class SettingsActivity : AppCompatActivity() {
                 } else {
                     awgQuickOnlyPrefs.forEach { it.parent?.removePreference(it) }
                 }
+            }
+            preferenceManager.findPreference<Preference>("check_updates")?.setOnPreferenceClickListener {
+                startActivity(Intent(requireContext(), UpdateActivity::class.java))
+                true
             }
             preferenceManager.findPreference<Preference>("log_viewer")?.setOnPreferenceClickListener {
                 startActivity(Intent(requireContext(), LogViewerActivity::class.java))

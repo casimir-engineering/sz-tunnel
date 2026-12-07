@@ -4,6 +4,10 @@
     <org.amnezia.awg.preference.VersionPreference
         android:icon="@drawable/ic_icon"
         android:key="version" />
+    <Preference
+        android:key="check_updates"
+        android:singleLineTitle="false"
+        android:title="@string/check_for_updates" />
     <CheckBoxPreference
         android:defaultValue="false"
         android:key="restore_on_boot"
