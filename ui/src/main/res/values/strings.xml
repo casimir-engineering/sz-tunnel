@@ -291,6 +291,7 @@
     <string name="block_needs_android10">Needs Android 10 or later.</string>
     <string name="offline_switch">When no tunnel is connected</string>
     <string name="offline_help">When you turn the tunnel off, or it fails to start, apps stay offline until a tunnel connects.</string>
+    <string name="offline_help_chosen">When you turn the tunnel off, or it fails to start, the apps you choose below stay offline until a tunnel connects.</string>
     <string name="offline_all">All apps</string>
     <string name="offline_chosen">Only chosen</string>
     <string name="offline_picker_title">Block when disconnected</string>

@@ -158,6 +158,8 @@ class AppRoutingActivity : AppCompatActivity() {
         val offline = offlineSwitch.isChecked
         offlineGroup.visibility = if (offline) View.VISIBLE else View.GONE
         offlineRow.visibility = if (offline && !store.blockAllWhenDisconnected) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.offline_help).setText(
+            if (offline && !store.blockAllWhenDisconnected) R.string.offline_help_chosen else R.string.offline_help)
         lifecycleScope.launch {
             val chosen = withContext(Dispatchers.IO) { summarize(store.list(store.currentListKey)) }
             val blocked = withContext(Dispatchers.IO) { summarize(store.list(AppRoutingStore.LIST_BLOCKED)) }
