@@ -45,6 +45,9 @@ object SuggestedApps {
         "com.baidu.searchbox", "com.baidu.netdisk", "com.UCMobile", "com.quark.browser", "com.tencent.mtt",
         "com.alicloud.databox", "com.youdao.dict", "com.mt.mtxx.mtxx", "com.lemon.lv", "com.coolapk.market",
         "com.tencent.android.qqdownloader", "com.greenpoint.android.mc10086.activity",
-        "com.sinovatech.unicom.ui", "com.ct.client", "cn.gov.tax.its",
+        "com.sinovatech.unicom.ui", "com.ct.client", "cn.gov.tax.its", "com.cnspeedtest.globalspeed",
+        "com.larus.nova", "com.iflytek.translateapp", "com.lolaage.tbulu.tools",
+        // Home, devices, logistics
+        "com.qinlin.edoor", "com.xgimi.zhushou", "com.FarDriver.MotorNet", "com.lalamove.huolala.client",
     )
 }
