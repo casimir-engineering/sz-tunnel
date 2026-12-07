@@ -3,6 +3,16 @@
 An Android client for [AmneziaWG](https://docs.amnezia.org/documentation/amnezia-wg/) and WireGuard tunnels, with
 per-app control. It is a fork of [amneziawg-android](https://github.com/amnezia-vpn/amneziawg-android).
 
+<a href="https://github.com/casimir-engineering/sz-tunnel/releases/latest/download/SZTunnel.apk"><img src="https://img.shields.io/badge/Download%20for-Android-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download for Android" height="46"></a>
+
+## Install
+
+Open this page on your phone, tap the button above and open `SZTunnel.apk`. The first time, Android asks you to
+allow installs from your browser. SZ Tunnel installs next to AmneziaWG without replacing it.
+
+After that the app keeps itself up to date: it checks for a new version once a day and shows a notification with
+what's new. **Settings › Check for updates** checks now.
+
 ## What it adds
 
 Open **Apps** (the grid icon on the main screen). The choices apply to every tunnel.

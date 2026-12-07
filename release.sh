@@ -48,7 +48,7 @@ signer=$($BT/apksigner verify --print-certs $built | sed -nE 's/^Signer #1 certi
 [[ $signer == $CERT ]] || { echo "$built is signed with $signer, not the key the installed app uses ($CERT); build on the Mac that holds it"; exit 1; }
 
 out=dist/$version; mkdir -p $out
-apk=sz-tunnel-$version.apk
+apk=SZTunnel.apk   # same name every release: the README's download button points at it
 cp $built $out/$apk
 (cd $out && shasum -a 256 $apk > SHA256SUMS.txt)
 echo "built $out/$apk (code $code)"; cat $out/SHA256SUMS.txt
