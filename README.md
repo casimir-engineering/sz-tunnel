@@ -64,3 +64,14 @@ next to AmneziaWG without replacing it.
 ## License
 
 Apache License 2.0, like the upstream project. See [COPYING](COPYING).
+
+## Keeping the tunnel running
+
+While the app runs it shows a permanent notification: **Connected to …** or **Not connected**, with **Connect** /
+**Disconnect** (the last tunnel you used) and **Close app**. The notification keeps the tunnel alive when the app is
+swiped away from recent apps. **Close app** disconnects, removes the notification and ends the app, including
+"block internet when no tunnel is connected", until the app is opened again.
+
+The first time the app opens it asks Android to let it run in the background. Settings has the same switch under
+**Keep running in the background**, plus **Autostart** on Xiaomi phones and a shortcut to Android's **Always-on VPN**,
+which brings the tunnel back after a restart.

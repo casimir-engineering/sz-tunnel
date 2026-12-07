@@ -17,6 +17,9 @@ import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.FragmentTransaction
 import androidx.fragment.app.commit
 import com.intuition.updates.Updater
+import android.content.pm.PackageManager
+import org.amnezia.awg.StatusService
+import org.amnezia.awg.util.Background
 import org.amnezia.awg.R
 import org.amnezia.awg.fragment.TunnelDetailFragment
 import org.amnezia.awg.fragment.TunnelEditorFragment
@@ -65,8 +68,25 @@ class MainActivity : BaseActivity(), FragmentManager.OnBackStackChangedListener 
         supportFragmentManager.addOnBackStackChangedListener(this)
         backPressedCallback = onBackPressedDispatcher.addCallback(this) { handleBackPressed() }
         onBackStackChanged()
-        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 2)
+        // Notifications first (the status notification needs them), then running in the background, each asked once.
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 2)
+        else
+            Background.askBatteryOnce(this)
         Updater.onAppStart(this)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 2) {
+            StatusService.start(this)
+            Background.askBatteryOnce(this)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        StatusService.start(this)
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {

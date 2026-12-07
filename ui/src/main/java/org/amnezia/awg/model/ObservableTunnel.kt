@@ -59,6 +59,7 @@ class ObservableTunnel internal constructor(
     }
 
     fun onStateChanged(state: Tunnel.State): Tunnel.State {
+        org.amnezia.awg.StatusService.refresh()
         if (state != Tunnel.State.UP) {
             onStatisticsChanged(null)
             onConnectionStatusChanged(ConnectionStatus.DISCONNECTED)
@@ -75,6 +76,7 @@ class ObservableTunnel internal constructor(
         if (status != this.connectionStatus) {
             this.connectionStatus = status
             notifyPropertyChanged(BR.connectionStatus)
+            org.amnezia.awg.StatusService.refresh()
             Log.d(TAG, "Connection status changed for $name: $status")
         }
         return status

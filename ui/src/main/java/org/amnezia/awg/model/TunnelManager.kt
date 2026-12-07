@@ -52,6 +52,9 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
 
     suspend fun getTunnels(): ObservableSortedKeyedArrayList<String, ObservableTunnel> = tunnels.await()
 
+    /** The tunnels as loaded so far, without waiting. */
+    fun tunnelsNow(): List<ObservableTunnel> = tunnelMap.toList()
+
     suspend fun create(name: String, config: Config?): ObservableTunnel = withContext(Dispatchers.Main.immediate) {
         if (Tunnel.isNameInvalid(name))
             throw IllegalArgumentException(context.getString(R.string.tunnel_error_invalid_name))
@@ -92,6 +95,7 @@ class TunnelManager(private val configStore: ConfigStore) : BaseObservable() {
             if (value == field) return
             field = value
             notifyPropertyChanged(BR.lastUsedTunnel)
+            org.amnezia.awg.StatusService.refresh()
             applicationScope.launch { UserKnobs.setLastUsedTunnel(value?.name) }
         }
 

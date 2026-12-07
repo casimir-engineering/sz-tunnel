@@ -121,6 +121,7 @@ class Application : android.app.Application() {
         coroutineScope.launch(Dispatchers.IO) { appRouting.addNewlyInstalledSuggestions() }
         tunnelManager = TunnelManager(FileConfigStore(applicationContext))
         tunnelManager.onCreate()
+        StatusService.start(this)
 
         // Initialize network state monitor for auto-reconnection
         networkState = NetworkState(applicationContext) { oldType, newType ->

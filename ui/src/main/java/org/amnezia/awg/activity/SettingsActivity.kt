@@ -15,6 +15,7 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import com.intuition.updates.UpdateActivity
 import com.intuition.updates.Updater
+import org.amnezia.awg.util.Background
 import org.amnezia.awg.Application
 import org.amnezia.awg.QuickTileService
 import org.amnezia.awg.R
@@ -56,6 +57,8 @@ class SettingsActivity : AppCompatActivity() {
             super.onResume()
             showUpdateRow()
             Updater.setListener(updateWatch)
+            preferenceManager.findPreference<Preference>("background_battery")?.summary = getString(
+                if (Background.batteryAllowed(requireContext())) R.string.background_battery_on else R.string.background_battery_off)
         }
 
         override fun onPause() {
@@ -75,7 +78,7 @@ class SettingsActivity : AppCompatActivity() {
         override fun onCreatePreferences(savedInstanceState: Bundle?, key: String?) {
             preferenceManager.preferenceDataStore = PreferencesPreferenceDataStore(lifecycleScope, Application.getPreferencesDataStore())
             addPreferencesFromResource(R.xml.preferences)
-            preferenceScreen.initialExpandedChildrenCount = 6
+            preferenceScreen.initialExpandedChildrenCount = if (Background.isXiaomi) 9 else 8
 
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || QuickTileService.isAdded) {
                 val quickTile = preferenceManager.findPreference<Preference>("quick_tile")
@@ -104,6 +107,18 @@ class SettingsActivity : AppCompatActivity() {
                 } else {
                     awgQuickOnlyPrefs.forEach { it.parent?.removePreference(it) }
                 }
+            }
+            preferenceManager.findPreference<Preference>("background_battery")?.setOnPreferenceClickListener {
+                Background.askBattery(requireActivity())
+                true
+            }
+            preferenceManager.findPreference<Preference>("background_autostart")?.let { row ->
+                if (!Background.isXiaomi) row.parent?.removePreference(row)
+                else row.setOnPreferenceClickListener { Background.openAutostart(requireActivity()); true }
+            }
+            preferenceManager.findPreference<Preference>("background_always_on")?.setOnPreferenceClickListener {
+                Background.openAlwaysOn(requireActivity())
+                true
             }
             preferenceManager.findPreference<Preference>("check_updates")?.setOnPreferenceClickListener {
                 startActivity(Intent(requireContext(), UpdateActivity::class.java))

@@ -8,6 +8,20 @@
         android:key="check_updates"
         android:singleLineTitle="false"
         android:title="@string/check_for_updates" />
+    <Preference
+        android:key="background_battery"
+        android:singleLineTitle="false"
+        android:title="@string/background_battery_title" />
+    <Preference
+        android:key="background_autostart"
+        android:singleLineTitle="false"
+        android:summary="@string/background_autostart_summary"
+        android:title="@string/background_autostart_title" />
+    <Preference
+        android:key="background_always_on"
+        android:singleLineTitle="false"
+        android:summary="@string/background_always_on_summary"
+        android:title="@string/background_always_on_title" />
     <CheckBoxPreference
         android:defaultValue="false"
         android:key="restore_on_boot"
