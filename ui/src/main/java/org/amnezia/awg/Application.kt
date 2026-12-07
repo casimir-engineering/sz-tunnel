@@ -123,6 +123,7 @@ class Application : android.app.Application() {
         tunnelManager = TunnelManager(FileConfigStore(applicationContext))
         tunnelManager.onCreate()
         StatusService.start(this)
+        com.intuition.updates.Updater.onAppStart(this) // every start, not only the main screen: keeps the daily check
 
         // Initialize network state monitor for auto-reconnection
         networkState = NetworkState(applicationContext) { oldType, newType ->

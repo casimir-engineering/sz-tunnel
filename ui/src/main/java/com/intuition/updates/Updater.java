@@ -20,6 +20,7 @@ import android.net.ConnectivityManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -90,6 +91,7 @@ public final class Updater {
     static final int NOTIFICATION_ID = 7301;
     private static final int JOB_ID = 7301;
     private static final long DAY = 24L * 60 * 60 * 1000;
+    private static final long MINUTE = 60 * 1000;
 
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -99,6 +101,7 @@ public final class Updater {
     public static volatile Release offer;
     public static volatile int progress; // 0..100 while downloading
     private static volatile File downloaded;
+    private static volatile long since; // when the status last changed or a download last moved
     private static Listener listener;
 
     private Updater() {}
@@ -109,9 +112,68 @@ public final class Updater {
     public static void clearListener(Listener l) { if (listener == l) listener = null; }
 
     private static void set(Status s, String m) {
+        since = SystemClock.elapsedRealtime();
         status = s;
         message = m;
         main.post(() -> { if (listener != null) listener.onUpdateState(); });
+    }
+
+    /**
+     * Puts the state back in line with the facts. Every entry point calls it first, so no state can outlive what it
+     * describes: an offer for the version already installed is dropped, a download that went missing is offered
+     * again, and a check, download or install that stopped answering is let go.
+     */
+    public static synchronized void reconcile(Context context) {
+        Context c = context.getApplicationContext();
+        Release r = offer;
+        if (r != null && compareVersions(r.version, installedVersion(c)) <= 0) {
+            forget(c);
+            return;
+        }
+        long age = SystemClock.elapsedRealtime() - since;
+        File f = downloaded;
+        boolean haveFile = f != null && f.exists();
+        switch (status) {
+            case CHECKING:
+                if (age > 2 * MINUTE) set(Status.ERROR, "The check stopped. Try again.");
+                break;
+            case DOWNLOADING:
+                if (age > 2 * MINUTE) set(Status.ERROR, "The download stopped. Try again.");
+                break;
+            case INSTALLING:
+                // Android's confirmation went away without an answer.
+                if (age > 2 * MINUTE) {
+                    if (haveFile && r != null) set(Status.READY, "Version " + r.version + " is ready to install.");
+                    else if (r != null) set(Status.AVAILABLE, "Version " + r.version + " is available.");
+                    else forget(c);
+                }
+                break;
+            case READY:
+                if (!haveFile) {
+                    if (r != null) set(Status.AVAILABLE, "Version " + r.version + " is available.");
+                    else forget(c);
+                }
+                break;
+            case AVAILABLE:
+                if (r == null) forget(c);
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** Back to nothing known: no offer, no download. */
+    private static void forget(Context c) {
+        offer = null;
+        downloaded = null;
+        progress = 0;
+        new File(c.getCacheDir(), "update.apk").delete();
+        set(Status.IDLE, "");
+    }
+
+    /** true while a check, download or install is under way; a window opened now shows it rather than starting over. */
+    public static boolean busy() {
+        return status == Status.CHECKING || status == Status.DOWNLOADING || status == Status.INSTALLING;
     }
 
     // ---- facts about this app ----
@@ -248,6 +310,7 @@ public final class Updater {
     /** Looks for a newer release; the result is in {@link #status} and {@link #offer}. */
     public static void check(Context context) {
         Context c = context.getApplicationContext();
+        reconcile(c);
         if (status == Status.DOWNLOADING || status == Status.INSTALLING) return;
         set(Status.CHECKING, "Checking for updates…");
         worker.execute(() -> {
@@ -286,6 +349,7 @@ public final class Updater {
                         out.write(buf, 0, n);
                         sha.update(buf, 0, n);
                         done += n;
+                        since = SystemClock.elapsedRealtime();
                         int p = total > 0 ? (int) (done * 100 / total) : 0;
                         if (p != last) { last = p; progress = p; set(Status.DOWNLOADING, "Downloading " + r.version + "…"); }
                     }
@@ -382,10 +446,13 @@ public final class Updater {
     static void installResult(Context c, Intent i) {
         int code = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         if (code == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            set(Status.INSTALLING, "Waiting for you to confirm the update…");
             Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirm != null) c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } else if (code == PackageInstaller.STATUS_SUCCESS) {
-            set(Status.INSTALLING, "Installing…");
+            // This runs in the freshly installed app: the update is done, nothing is pending any more.
+            c.getSystemService(NotificationManager.class).cancel(NOTIFICATION_ID);
+            forget(c);
         } else if (code == PackageInstaller.STATUS_FAILURE_ABORTED) {
             set(Status.READY, "The update wasn't installed. Tap Install when you're ready.");
         } else {
@@ -399,6 +466,7 @@ public final class Updater {
     /** Call when the app starts: schedules the daily check, and checks now if the last one is a day old. */
     public static void onAppStart(Context context) {
         Context c = context.getApplicationContext();
+        reconcile(c);
         // Updated since the last notification: it no longer applies.
         String notified = prefs(c).getString("notified", "");
         if (!notified.isEmpty() && compareVersions(notified, installedVersion(c)) <= 0) {
@@ -420,11 +488,13 @@ public final class Updater {
 
     /** Background check: a notification when a release newer than this one exists and wasn't skipped. */
     static void notifyIfNewer(Context c) {
+        reconcile(c);
         try {
             Release r = newest(c);
             prefs(c).edit().putLong("last_check", System.currentTimeMillis()).apply();
             if (r == null || r.version.equals(skipped(c))) return;
-            if (status == Status.IDLE || status == Status.UP_TO_DATE || status == Status.ERROR) {
+            if (status == Status.IDLE || status == Status.UP_TO_DATE || status == Status.ERROR
+                    || status == Status.AVAILABLE) {
                 offer = r;
                 set(Status.AVAILABLE, "Version " + r.version + " is available.");
             }

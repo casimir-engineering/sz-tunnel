@@ -7,6 +7,7 @@ import android.app.job.JobService;
 public class UpdateJob extends JobService {
     @Override public boolean onStartJob(JobParameters p) {
         new Thread(() -> {
+            Updater.reconcile(getApplicationContext());
             Updater.notifyIfNewer(getApplicationContext());
             jobFinished(p, false);
         }, "update-check").start();

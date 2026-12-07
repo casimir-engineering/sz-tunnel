@@ -26,7 +26,7 @@ public class UpdateActivity extends Activity implements Updater.Listener {
     private TextView title, current, highlights, status, permission;
     private ProgressBar bar;
     private LinearLayout buttons;
-    private boolean wantInstall, askedPermission;
+    private boolean wantInstall, askedPermission, justCreated = true;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -80,13 +80,20 @@ public class UpdateActivity extends Activity implements Updater.Listener {
 
         wantInstall = getIntent().getBooleanExtra(EXTRA_DOWNLOAD, false);
         Updater.setListener(this);
-        if (Updater.offer == null && Updater.status != Updater.Status.CHECKING) Updater.check(this);
+        Updater.onAppStart(this);
+        // Opening the window always asks again, unless an update is already on its way or downloaded.
+        Updater.reconcile(this);
+        if (!Updater.busy() && Updater.status != Updater.Status.READY) Updater.check(this);
         onUpdateState();
     }
 
     @Override protected void onResume() {
         super.onResume();
         Updater.setListener(this);
+        Updater.reconcile(this);
+        // Back on a window left open: the earlier answer may no longer be true, so ask again.
+        if (!justCreated && !Updater.busy() && Updater.status != Updater.Status.READY) Updater.check(this);
+        justCreated = false;
         // Back from the "install unknown apps" setting.
         if (askedPermission && Updater.status == Updater.Status.READY && Updater.canInstall(this)) {
             askedPermission = false;

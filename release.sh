@@ -24,6 +24,11 @@ version=$1; publish=$2
 [[ $version =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "version must be numbers and dots, like 3.1.5"; exit 1; }
 notes=release-notes/$version.md
 [[ -f $notes ]] || { echo "missing $notes"; exit 1; }
+
+# The updater is how every later fix reaches people: never publish one that hasn't passed its end-to-end check.
+updater_fp=$(cat ui/src/main/java/com/intuition/updates/*.java | shasum -a 256 | cut -d' ' -f1)
+[[ $updater_fp == "$(cat updater-tested.sha256 2>/dev/null)" ]] || {
+  echo "The updater changed since its last end-to-end check: run tools/updater-e2e/run.sh first."; exit 1; }
 grep -qE '^[[:space:]]*---[[:space:]]*$' $notes || { echo "$notes needs a line with only --- under the highlights"; exit 1; }
 highlights=$(awk '/^[[:space:]]*---[[:space:]]*$/{exit} {print}' $notes)
 [[ -n ${highlights//[[:space:]]/} ]] || { echo "$notes has no highlights above ---"; exit 1; }
