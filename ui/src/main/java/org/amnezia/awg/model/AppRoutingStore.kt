@@ -25,6 +25,10 @@ class AppRoutingStore(context: Context) : GoBackend.AppRouting {
         get() = prefs.getBoolean(KEY_BLOCK_ENABLED, false)
         set(value) = prefs.edit().putBoolean(KEY_BLOCK_ENABLED, value).apply()
 
+    var allowLocalNetwork: Boolean
+        get() = prefs.getBoolean(KEY_ALLOW_LOCAL, true)
+        set(value) = prefs.edit().putBoolean(KEY_ALLOW_LOCAL, value).apply()
+
     fun list(which: String): Set<String> {
         if (which == LIST_EXCEPT) addNewlyInstalledSuggestions()
         return prefs.getStringSet(which, emptySet())!!.toSet()
@@ -64,6 +68,7 @@ class AppRoutingStore(context: Context) : GoBackend.AppRouting {
     override fun onlyChosenApps(): Boolean = onlyChosen
     override fun chosenApps(): Set<String> = list(currentListKey)
     override fun blockedApps(): Set<String> = if (blockEnabled) list(LIST_BLOCKED) else emptySet()
+    override fun allowLocalNetwork(): Boolean = allowLocalNetwork
 
     companion object {
         const val LIST_EXCEPT = "list_except"
@@ -73,6 +78,7 @@ class AppRoutingStore(context: Context) : GoBackend.AppRouting {
         private const val MODE_EXCEPT = "except"
         private const val MODE_ONLY = "only"
         private const val KEY_BLOCK_ENABLED = "block_enabled"
+        private const val KEY_ALLOW_LOCAL = "allow_local_network"
         private const val KEY_SEEN_SUGGESTED = "seen_suggested"
     }
 }

@@ -67,6 +67,11 @@ class AppRoutingActivity : AppCompatActivity() {
             refresh()
         }
 
+        findViewById<MaterialSwitch>(R.id.local_switch).apply {
+            isChecked = store.allowLocalNetwork
+            setOnCheckedChangeListener { _, checked -> store.allowLocalNetwork = checked }
+        }
+
         findViewById<View>(R.id.list_row).setOnClickListener {
             openPicker(store.currentListKey, listTitle.text.toString())
         }
@@ -103,7 +108,7 @@ class AppRoutingActivity : AppCompatActivity() {
 
     /** What the tunnel actually uses: changes elsewhere (a list that is not in use) need no reconnect. */
     private fun signature(): String =
-        "${store.onlyChosen}|${store.chosenApps().sorted()}|${store.blockedApps().sorted()}"
+        "${store.onlyChosen}|${store.chosenApps().sorted()}|${store.blockedApps().sorted()}|${store.allowLocalNetwork}"
 
     private fun refresh() {
         val only = store.onlyChosen

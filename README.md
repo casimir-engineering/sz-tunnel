@@ -14,6 +14,10 @@ Open **Apps** (the grid icon on the main screen). The choices apply to every tun
 - **Only chosen apps.** Only the apps you list go through the tunnel. This mode keeps its own list.
 - **Block internet for some apps** (off by default, works in both modes). The apps you choose can't reach
   the internet at all while a tunnel is on. Needs Android 10 or later.
+- **Allow local network** (on by default). Private, link-local and multicast addresses (10/8, 172.16/12,
+  192.168/16, 169.254/16, 224/4, fc00::/7, fe80::/10, ff00::/8) stay outside the tunnel, so devices on the same
+  Wi-Fi stay reachable. Routes the config gives inside those ranges (such as the tunnel's own subnet) and the
+  tunnel's DNS servers still go through the tunnel. Blocked apps can still reach the local network.
 
 The app picker has a search bar, a button that selects every app whose name contains Chinese characters,
 a button that selects the suggested apps, and a filter to show apps that have no home-screen icon.

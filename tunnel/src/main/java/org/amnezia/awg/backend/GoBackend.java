@@ -402,13 +402,28 @@ public final class GoBackend implements Backend {
                 builder.addSearchDomain(dnsSearchDomain);
 
             boolean sawDefaultRoute = false;
+            final java.util.List<LocalNetworkRoutes.Route> routes = new java.util.ArrayList<>();
             for (final Peer peer : config.getPeers()) {
                 for (final InetNetwork addr : peer.getAllowedIps()) {
                     if (addr.getMask() == 0)
                         sawDefaultRoute = true;
-                    builder.addRoute(addr.getAddress(), addr.getMask());
+                    routes.add(new LocalNetworkRoutes.Route(addr.getAddress().getAddress(), addr.getMask()));
                 }
             }
+            final boolean allowLocal = routing != null && routing.allowLocalNetwork();
+            if (allowLocal) {
+                final java.util.List<LocalNetworkRoutes.Route> keep = new java.util.ArrayList<>();
+                for (final InetNetwork addr : config.getInterface().getAddresses())
+                    keep.add(new LocalNetworkRoutes.Route(addr.getAddress().getAddress(), addr.getMask()));
+                for (final InetAddress addr : config.getInterface().getDnsServers())
+                    keep.add(new LocalNetworkRoutes.Route(addr.getAddress(), addr.getAddress().length * 8));
+                final java.util.List<LocalNetworkRoutes.Route> cut = LocalNetworkRoutes.withoutLocal(routes, keep);
+                Log.i(TAG, "Local network allowed: " + routes.size() + " routes became " + cut.size());
+                routes.clear();
+                routes.addAll(cut);
+            }
+            for (final LocalNetworkRoutes.Route r : routes)
+                builder.addRoute(r.inetAddress(), r.prefix);
 
             // "Kill-switch" semantics
             if (!(sawDefaultRoute && config.getPeers().size() == 1)) {
@@ -471,6 +486,9 @@ public final class GoBackend implements Backend {
 
         /** Apps that get no internet at all while a tunnel is on; empty when blocking is off. */
         Set<String> blockedApps();
+
+        /** true: devices on the local network (private, link-local and multicast addresses) are reached directly. */
+        boolean allowLocalNetwork();
     }
 
     public static void setAppRouting(@Nullable final AppRouting routing) {
