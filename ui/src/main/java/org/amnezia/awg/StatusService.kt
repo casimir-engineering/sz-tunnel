@@ -188,7 +188,7 @@ class StatusService : Service() {
             val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
             val b = Notification.Builder(c, CHANNEL)
-                .setSmallIcon(R.drawable.ic_tile)
+                .setSmallIcon(R.drawable.ic_status)
                 .setContentTitle(title)
                 .setContentIntent(open)
                 .setOngoing(true)
