@@ -5,6 +5,11 @@ per-app control. It is a fork of [amneziawg-android](https://github.com/amnezia-
 
 <a href="https://github.com/casimir-engineering/sz-tunnel/releases/latest/download/SZTunnel.apk"><img src="https://img.shields.io/badge/Download%20for-Android-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download for Android" height="46"></a>
 
+<p>
+  <img src="docs/screenshots/apps.png" alt="The Apps screen: which apps use the tunnel, local network and blocking options" width="280">
+  <img src="docs/screenshots/app-list.png" alt="Choosing the apps that connect directly, with search and quick-select buttons" width="280">
+</p>
+
 ## Install
 
 Open this page on your phone, tap the button above and open `SZTunnel.apk`. The first time, Android asks you to
