@@ -102,20 +102,29 @@ public final class Updater {
     public static volatile int progress; // 0..100 while downloading
     private static volatile File downloaded;
     private static volatile long since; // when the status last changed or a download last moved
-    private static Listener listener;
+    private static volatile String requested; // the version the person tapped Update for
+    private static volatile Intent confirm;   // Android's "Do you want to update this app?", while it waits
+    private static final java.util.Set<Listener> listeners = new java.util.concurrent.CopyOnWriteArraySet<>();
 
     private Updater() {}
 
-    public static void setListener(Listener l) { listener = l; }
+    /** Tells {@code l} about every change until {@link #clearListener}; any number of screens can listen at once. */
+    public static void setListener(Listener l) { if (l != null) listeners.add(l); }
 
-    /** Stops telling {@code l}, unless another screen has taken over since. */
-    public static void clearListener(Listener l) { if (listener == l) listener = null; }
+    public static void clearListener(Listener l) { listeners.remove(l); }
+
+    /** true when one of the app's screens is in front, so Android lets it open the installer's confirmation. */
+    static boolean onScreen() {
+        android.app.ActivityManager.RunningAppProcessInfo i = new android.app.ActivityManager.RunningAppProcessInfo();
+        android.app.ActivityManager.getMyMemoryState(i);
+        return i.importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+    }
 
     private static void set(Status s, String m) {
         since = SystemClock.elapsedRealtime();
         status = s;
         message = m;
-        main.post(() -> { if (listener != null) listener.onUpdateState(); });
+        main.post(() -> { for (Listener l : listeners) l.onUpdateState(); });
     }
 
     /**
@@ -143,6 +152,7 @@ public final class Updater {
             case INSTALLING:
                 // Android's confirmation went away without an answer.
                 if (age > 2 * MINUTE) {
+                    confirm = null;
                     if (haveFile && r != null) set(Status.READY, "Version " + r.version + " is ready to install.");
                     else if (r != null) set(Status.AVAILABLE, "Version " + r.version + " is available.");
                     else forget(c);
@@ -166,6 +176,8 @@ public final class Updater {
     private static void forget(Context c) {
         offer = null;
         downloaded = null;
+        requested = null;
+        confirm = null;
         progress = 0;
         new File(c.getCacheDir(), "update.apk").delete();
         set(Status.IDLE, "");
@@ -174,6 +186,53 @@ public final class Updater {
     /** true while a check, download or install is under way; a window opened now shows it rather than starting over. */
     public static boolean busy() {
         return status == Status.CHECKING || status == Status.DOWNLOADING || status == Status.INSTALLING;
+    }
+
+    /**
+     * The person tapped Update: from here the update goes as far as it can with no other tap, whether or not the
+     * window stays open: download, check, then Android's confirmation (or a notification offering it).
+     */
+    public static void request(Context context) {
+        Context c = context.getApplicationContext();
+        reconcile(c);
+        Release r = offer;
+        if (r == null) return;
+        requested = r.version;
+        switch (status) {
+            case AVAILABLE:
+            case ERROR:
+            case IDLE:
+            case UP_TO_DATE:
+                download(c);
+                break;
+            case READY:
+                install(c);
+                break;
+            case INSTALLING:
+                showConfirm(c);
+                break;
+            default:
+                break; // checking or downloading: it continues by itself
+        }
+    }
+
+    /** true when the person asked for the offered version and hasn't turned it down since. */
+    public static boolean requested() {
+        Release r = offer;
+        return r != null && r.version.equals(requested);
+    }
+
+    /** Puts Android's confirmation back in front of the person, or starts the install again if it's gone. */
+    public static void showConfirm(Context context) {
+        Context c = context.getApplicationContext();
+        Intent i = confirm;
+        if (i == null) { install(c); return; }
+        try {
+            c.startActivity(new Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            Log.w(TAG, "confirmation", e);
+            install(c);
+        }
     }
 
     // ---- facts about this app ----
@@ -373,6 +432,7 @@ public final class Updater {
                 }
                 downloaded = f;
                 set(Status.READY, "Version " + r.version + " is ready to install.");
+                if (r.version.equals(requested)) install(c);
             } catch (Exception e) {
                 Log.w(TAG, "download failed", e);
                 f.delete();
@@ -412,9 +472,17 @@ public final class Updater {
     public static boolean canInstall(Context c) { return c.getPackageManager().canRequestPackageInstalls(); }
 
     /** Hands the checked APK to Android's installer, which asks the person to confirm. */
-    public static void install(Activity a) {
+    public static void install(Context context) {
+        Context a = context.getApplicationContext();
         File f = downloaded;
+        Release r = offer;
         if (f == null || !f.exists()) { set(Status.ERROR, "The download is gone. Download the update again."); return; }
+        if (!canInstall(a)) {
+            // The window explains and opens the setting; if it isn't open, the notification brings it back.
+            set(Status.READY, "Version " + (r == null ? "" : r.version) + " is ready to install.");
+            if (!onScreen() && r != null) showReadyNotification(a, r);
+            return;
+        }
         set(Status.INSTALLING, "Waiting for you to confirm the update…");
         worker.execute(() -> {
             try {
@@ -445,17 +513,28 @@ public final class Updater {
 
     static void installResult(Context c, Intent i) {
         int code = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        Release r = offer;
         if (code == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             set(Status.INSTALLING, "Waiting for you to confirm the update…");
-            Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT);
-            if (confirm != null) c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
+            confirm = ask;
+            if (ask != null) {
+                // In front when the app is on screen; otherwise Android may hold it back, so a notification offers it.
+                if (onScreen()) showConfirm(c);
+                else if (r != null) showReadyNotification(c, r);
+            }
         } else if (code == PackageInstaller.STATUS_SUCCESS) {
             // This runs in the freshly installed app: the update is done, nothing is pending any more.
             c.getSystemService(NotificationManager.class).cancel(NOTIFICATION_ID);
             forget(c);
         } else if (code == PackageInstaller.STATUS_FAILURE_ABORTED) {
+            // The person said no at Android's confirmation: wait for them to tap Install.
+            requested = null;
+            confirm = null;
+            c.getSystemService(NotificationManager.class).cancel(NOTIFICATION_ID);
             set(Status.READY, "The update wasn't installed. Tap Install when you're ready.");
         } else {
+            confirm = null;
             Log.w(TAG, "installer: " + code + " " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
             set(Status.ERROR, "Android didn't install the update. Try again.");
         }
@@ -517,7 +596,7 @@ public final class Updater {
         String highlights = r.highlights();
         String summary = highlights.isEmpty() ? "Tap to update. You have " + installedVersion(c) + "."
                 : highlights;
-        Notification n = new Notification.Builder(c, "updates")
+        Notification n = new Notification.Builder(c, "updates").setGroup("updates")
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
                 .setContentTitle(appName(c) + " " + r.version + " is available")
                 .setContentText(summary.replace('\n', ' '))
@@ -529,6 +608,23 @@ public final class Updater {
                 .build();
         nm.notify(NOTIFICATION_ID, n);
         prefs(c).edit().putString("notified", r.version).apply();
+    }
+
+    /** "<App> <version> is ready to install": opens Android's confirmation, or the window when it needs the person. */
+    /** The app isn't on screen when the update is ready: a tap opens the update window, which goes on with it. */
+    private static void showReadyNotification(Context c, Release r) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel("updates", "Updates", NotificationManager.IMPORTANCE_DEFAULT));
+        PendingIntent open = PendingIntent.getActivity(c, 5, new Intent(c, UpdateActivity.class)
+                        .putExtra(UpdateActivity.EXTRA_INSTALL, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        nm.notify(NOTIFICATION_ID, new Notification.Builder(c, "updates").setGroup("updates")
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(appName(c) + " " + r.version + " is ready to install")
+                .setContentText("Tap to install.")
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build());
     }
 
     static boolean metered(Context c) {

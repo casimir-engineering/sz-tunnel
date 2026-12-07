@@ -22,11 +22,13 @@ import android.widget.TextView;
 public class UpdateActivity extends Activity implements Updater.Listener {
     /** Set by the notification's Update: start downloading at once (unless on mobile data). */
     public static final String EXTRA_DOWNLOAD = "download";
+    /** Set by the "ready to install" notification: bring up Android's confirmation at once. */
+    public static final String EXTRA_INSTALL = "install";
 
     private TextView title, current, highlights, status, permission;
     private ProgressBar bar;
     private LinearLayout buttons;
-    private boolean wantInstall, askedPermission, justCreated = true;
+    private boolean autoStart, justCreated = true;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -78,13 +80,31 @@ public class UpdateActivity extends Activity implements Updater.Listener {
         getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels * 9 / 10, dp(460)),
                 ViewGroup.LayoutParams.WRAP_CONTENT);
 
-        wantInstall = getIntent().getBooleanExtra(EXTRA_DOWNLOAD, false);
+        // The notification's Update: start at once (on mobile data the button shows the size first).
+        autoStart = b == null && getIntent().getBooleanExtra(EXTRA_DOWNLOAD, false);
         Updater.setListener(this);
         Updater.onAppStart(this);
         // Opening the window always asks again, unless an update is already on its way or downloaded.
         Updater.reconcile(this);
-        if (!Updater.busy() && Updater.status != Updater.Status.READY) Updater.check(this);
+        if (!(b == null && installFrom(getIntent())) && !Updater.busy() && Updater.status != Updater.Status.READY)
+            Updater.check(this);
         onUpdateState();
+    }
+
+    /** The window was still open behind the notification the person tapped. */
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        installFrom(i);
+    }
+
+    /** From the "ready to install" notification: go on to Android's confirmation. */
+    private boolean installFrom(Intent i) {
+        if (!i.getBooleanExtra(EXTRA_INSTALL, false)) return false;
+        i.removeExtra(EXTRA_INSTALL);
+        if (Updater.status != Updater.Status.READY && Updater.status != Updater.Status.INSTALLING) return false;
+        Updater.request(this);
+        return true;
     }
 
     @Override protected void onResume() {
@@ -94,11 +114,9 @@ public class UpdateActivity extends Activity implements Updater.Listener {
         // Back on a window left open: the earlier answer may no longer be true, so ask again.
         if (!justCreated && !Updater.busy() && Updater.status != Updater.Status.READY) Updater.check(this);
         justCreated = false;
-        // Back from the "install unknown apps" setting.
-        if (askedPermission && Updater.status == Updater.Status.READY && Updater.canInstall(this)) {
-            askedPermission = false;
+        // Back from the "install unknown apps" setting, or the window rebuilt: carry on with what was asked.
+        if (Updater.status == Updater.Status.READY && Updater.requested() && Updater.canInstall(this))
             Updater.install(this);
-        }
         onUpdateState();
     }
 
@@ -107,20 +125,9 @@ public class UpdateActivity extends Activity implements Updater.Listener {
         super.onPause();
     }
 
-    /** The person asked for the update: take it as far as it can go without another tap. */
+    /** The person asked for the update: the updater takes it as far as it can go without another tap. */
     private void proceed() {
-        wantInstall = true;
-        switch (Updater.status) {
-            case AVAILABLE:
-            case ERROR:
-                if (Updater.offer != null) Updater.download(this);
-                break;
-            case READY:
-                if (Updater.canInstall(this)) Updater.install(this);
-                break;
-            default:
-                break;
-        }
+        Updater.request(this);
     }
 
     @Override public void onUpdateState() {
@@ -150,15 +157,9 @@ public class UpdateActivity extends Activity implements Updater.Listener {
         boolean needsOk = s == Updater.Status.READY && !Updater.canInstall(this);
         permission.setVisibility(needsOk ? View.VISIBLE : View.GONE);
 
-        // From the notification's Update: download at once, except on mobile data, where the button shows the size.
-        if (s == Updater.Status.AVAILABLE && wantInstall && !Updater.metered(this)) {
+        if (s == Updater.Status.AVAILABLE && autoStart && !Updater.metered(this)) {
+            autoStart = false;
             proceed();
-            return;
-        }
-        // A wanted update that just finished downloading goes straight to Android's confirmation.
-        if (s == Updater.Status.READY && wantInstall && !needsOk) {
-            wantInstall = false;
-            Updater.install(this);
             return;
         }
 
@@ -173,19 +174,22 @@ public class UpdateActivity extends Activity implements Updater.Listener {
                 button(label, v -> proceed());
                 break;
             }
-            case DOWNLOADING:
             case INSTALLING:
+                button("Close", v -> finish());
+                button("Install", v -> Updater.showConfirm(this));
+                break;
+            case DOWNLOADING:
             case CHECKING:
                 button("Close", v -> finish());
                 break;
             case READY:
                 button("Later", v -> finish());
                 if (needsOk) button("Allow", v -> {
-                    askedPermission = true;
+                    Updater.request(this); // remembered: coming back with the setting on goes straight on
                     startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                             Uri.parse("package:" + getPackageName())));
                 });
-                else button("Install", v -> Updater.install(this));
+                else button("Install", v -> proceed());
                 break;
             case ERROR:
                 button("Close", v -> finish());

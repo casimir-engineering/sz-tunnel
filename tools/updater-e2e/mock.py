@@ -1,5 +1,6 @@
 # Mock GitHub releases API. Serves every release found in <root>/<tag>/{*.apk,SHA256SUMS.txt,notes.md}.
-import http.server, json, os, sys, glob
+import http.server, json, os, sys, glob, time
+SLOW = float(os.environ.get('SLOW_APK_SECONDS', '4'))
 root, port, repo = sys.argv[1], int(sys.argv[2]), sys.argv[3]
 base = f'http://127.0.0.1:{port}'
 def releases():
@@ -20,6 +21,12 @@ class H(http.server.BaseHTTPRequestHandler):
             p = os.path.join(root, self.path[3:])
             if not os.path.exists(p): self.send_response(404); self.end_headers(); return
             b = open(p, 'rb').read()
+            if p.endswith('.apk'):
+                # Like a real download: takes a few seconds, so the test can act while it runs.
+                self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers()
+                step = len(b) // 40 + 1
+                for i in range(0, len(b), step): self.wfile.write(b[i:i + step]); time.sleep(SLOW / 40)
+                return
         else: self.send_response(404); self.end_headers(); return
         self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
     def log_message(self, *a): pass

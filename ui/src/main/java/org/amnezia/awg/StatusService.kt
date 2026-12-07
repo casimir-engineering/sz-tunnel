@@ -195,6 +195,7 @@ class StatusService : Service() {
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)
                 .setCategory(Notification.CATEGORY_SERVICE)
+                .setGroup(CHANNEL) // its own group, so Android never bundles it with the update notification
             if (text != null) b.setContentText(text)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
                 b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)

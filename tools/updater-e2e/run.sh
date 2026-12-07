@@ -34,7 +34,7 @@ if ! $ADB devices | grep -q '^emulator-5580'; then
 fi
 python3 -I $here/mock.py $work 8765 casimir-engineering/sz-tunnel &
 mock=$!
-trap "kill $mock 2>/dev/null; [[ -n $started ]] && $ADB -s emulator-5580 emu kill >/dev/null 2>&1" EXIT
+trap 'kill $mock 2>/dev/null; [[ -n $started ]] && $ADB -s emulator-5580 emu kill >/dev/null 2>&1' EXIT
 print -n http://127.0.0.1:8765 > $work/update-api.txt
 export UPDATE_API_FILE=$work/update-api.txt
 
