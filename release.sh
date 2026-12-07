@@ -52,7 +52,7 @@ if [[ $publish == --publish ]]; then
   git diff --quiet gradle.properties && git ls-files --error-unmatch $notes >/dev/null 2>&1 \
     || { git add gradle.properties $notes; git commit -qm "SZ Tunnel $version"; }
   git push -q
-  gh release create v$version $out/$apk $out/SHA256SUMS.txt --notes-file $notes --title "SZ Tunnel $version"
+  gh release create v$version $out/$apk $out/SHA256SUMS.txt --repo casimir-engineering/sz-tunnel --notes-file $notes --title "SZ Tunnel $version"
 else
   echo "dry run: would commit the version and notes, push, and run"
   echo "  gh release create v$version $out/$apk $out/SHA256SUMS.txt --notes-file $notes --title \"SZ Tunnel $version\""
