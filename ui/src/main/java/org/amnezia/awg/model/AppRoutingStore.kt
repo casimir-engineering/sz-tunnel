@@ -6,14 +6,19 @@ package org.amnezia.awg.model
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.util.Log
 import org.amnezia.awg.R
 import org.amnezia.awg.backend.GoBackend
+import java.io.File
 
 /**
  * Which apps use the tunnel, for every tunnel: either all apps except a list, or only a list.
  * Each mode keeps its own list. Separately, some apps can have their internet cut off completely
  * (off by default); that works in both modes while a tunnel is connected. And while no tunnel is connected,
  * all apps or a chosen few can be kept off the internet (off by default).
+ *
+ * Sites work the same way for the apps that use the tunnel: either every site except a list goes through the
+ * tunnel, or only a list does. The "except" list starts with every Chinese site ([CHINA]).
  */
 class AppRoutingStore(context: Context) : GoBackend.AppRouting {
     private val appContext = context.applicationContext
@@ -40,8 +45,16 @@ class AppRoutingStore(context: Context) : GoBackend.AppRouting {
         get() = prefs.getBoolean(KEY_BLOCK_DISCONNECTED_ALL, true)
         set(value) = prefs.edit().putBoolean(KEY_BLOCK_DISCONNECTED_ALL, value).apply()
 
+    var sitesOnlyChosen: Boolean
+        get() = prefs.getString(KEY_SITES_MODE, MODE_EXCEPT) == MODE_ONLY
+        set(value) = prefs.edit().putString(KEY_SITES_MODE, if (value) MODE_ONLY else MODE_EXCEPT).apply()
+
+    /** The site list the current site mode uses. */
+    val currentSitesKey: String get() = if (sitesOnlyChosen) LIST_SITES_ONLY else LIST_SITES_EXCEPT
+
     fun list(which: String): Set<String> {
         if (which == LIST_EXCEPT) addNewlyInstalledSuggestions()
+        if (which == LIST_SITES_EXCEPT) addSuggestedSitesOnce()
         return prefs.getStringSet(which, emptySet())!!.toSet()
     }
 
@@ -66,6 +79,34 @@ class AppRoutingStore(context: Context) : GoBackend.AppRouting {
             .apply()
     }
 
+    /** Chinese sites join the "except" site list once; removed, they stay removed. */
+    @Synchronized
+    private fun addSuggestedSitesOnce() {
+        if (prefs.getBoolean(KEY_SITES_SEEDED, false)) return
+        val list = prefs.getStringSet(LIST_SITES_EXCEPT, emptySet())!! + CHINA
+        prefs.edit().putStringSet(LIST_SITES_EXCEPT, list.toSet()).putBoolean(KEY_SITES_SEEDED, true).apply()
+    }
+
+    /**
+     * The built-in list of Chinese sites, unpacked next to the app's files for the tunnel to read. Each app
+     * version brings its own copy.
+     */
+    private fun chinaSitesFile(): File? = try {
+        val dir = File(appContext.noBackupFilesDir, "sites").apply { mkdirs() }
+        val version = appContext.packageManager.getPackageInfo(appContext.packageName, 0).lastUpdateTime
+        val file = File(dir, "china-$version.txt")
+        if (!file.exists()) {
+            val tmp = File(dir, "china.tmp")
+            appContext.assets.open(CHINA_ASSET).use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            tmp.renameTo(file)
+            dir.listFiles()?.filter { it != file }?.forEach { it.delete() }
+        }
+        file
+    } catch (e: Exception) {
+        Log.e("AmneziaWG/Sites", "Could not unpack the list of Chinese sites", e)
+        null
+    }
+
     fun installedSuggestions(): Set<String> = SuggestedApps.packages.filter { isInstalled(it) }.toSet()
 
     private fun isInstalled(pkg: String): Boolean = try {
@@ -86,11 +127,30 @@ class AppRoutingStore(context: Context) : GoBackend.AppRouting {
     override fun blockingSessionName(allApps: Boolean): String =
         appContext.getString(if (allApps) R.string.blocking_session_all else R.string.blocking_session_chosen)
 
+    override fun siteRouting(): String? {
+        val only = sitesOnlyChosen
+        val sites = list(currentSitesKey)
+        if (!only && sites.isEmpty()) return null // every site goes through the tunnel: nothing to do
+        val lines = mutableListOf("mode " + if (only) MODE_ONLY else MODE_EXCEPT)
+        for (site in sites) {
+            if (site == CHINA) chinaSitesFile()?.let { lines += "china " + it.path }
+            else lines += "site $site"
+        }
+        return lines.joinToString("\n")
+    }
+
     companion object {
         const val LIST_EXCEPT = "list_except"
         const val LIST_ONLY = "list_only"
         const val LIST_BLOCKED = "list_blocked"
         const val LIST_BLOCKED_DISCONNECTED = "list_blocked_disconnected"
+        const val LIST_SITES_EXCEPT = "sites_except"
+        const val LIST_SITES_ONLY = "sites_only"
+        /** Stands for every site in the built-in list of Chinese sites, and every .cn address. */
+        const val CHINA = "@china"
+        private const val CHINA_ASSET = "china-sites.txt"
+        private const val KEY_SITES_MODE = "sites_mode"
+        private const val KEY_SITES_SEEDED = "sites_seeded"
         private const val KEY_MODE = "mode"
         private const val MODE_EXCEPT = "except"
         private const val MODE_ONLY = "only"

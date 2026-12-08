@@ -93,6 +93,12 @@
             android:parentActivityName=".activity.MainActivity" />
 
         <activity
+            android:name=".activity.SitesActivity"
+            android:theme="@style/AppTheme.NoActionBar"
+            android:windowSoftInputMode="adjustResize"
+            android:parentActivityName=".activity.AppRoutingActivity" />
+
+        <activity
             android:name=".activity.AppPickerActivity"
             android:theme="@style/AppTheme.NoActionBar"
             android:windowSoftInputMode="adjustResize"

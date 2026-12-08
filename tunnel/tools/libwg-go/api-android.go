@@ -87,6 +87,8 @@ func awgTurnOn(interfaceName string, tunFd int32, settings string) int32 {
 		return -1
 	}
 	tunDev = withAppBlocking(tunDev)
+	mtu, _ := tunDev.MTU()
+	tunDev = withSiteRouting(tunDev, mtu, logger)
 
 	logger.Verbosef("Attaching to interface %v", name)
 	device := device.NewDevice(tunDev, conn.NewStdNetBind(), logger)

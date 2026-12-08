@@ -389,6 +389,18 @@ public final class GoBackend implements Backend {
             }
             setConnectivityManager(context.getSystemService(android.net.ConnectivityManager.class));
             awgSetBlockedUids(blockedUids);
+            setProtector(service);
+            final String sites = routing != null ? routing.siteRouting() : null;
+            if (sites != null) {
+                final StringBuilder conf = new StringBuilder(sites);
+                for (final InetAddress addr : config.getInterface().getDnsServers())
+                    conf.append("\ndns ").append(addr.getHostAddress());
+                final String problem = awgSetSiteRouting(conf.toString());
+                if (problem != null)
+                    Log.w(TAG, "Site routing: " + problem);
+            } else {
+                awgSetSiteRouting(null);
+            }
 
             for (final InetNetwork addr : config.getInterface().getAddresses())
                 builder.addAddress(addr.getAddress(), addr.getMask());
@@ -624,6 +636,13 @@ public final class GoBackend implements Backend {
 
         /** What Android shows as the name of the blocking connection. */
         String blockingSessionName(boolean allApps);
+
+        /**
+         * Which sites connect directly or use the tunnel, as lines for the tunnel ("mode except|only",
+         * "china &lt;file&gt;", "site &lt;domain&gt;"); null when every site follows its app.
+         */
+        @Nullable
+        String siteRouting();
     }
 
     public static void setAppRouting(@Nullable final AppRouting routing) {

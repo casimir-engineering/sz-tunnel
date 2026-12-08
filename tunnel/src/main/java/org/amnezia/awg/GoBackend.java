@@ -26,6 +26,26 @@ public class GoBackend {
     /** Apps (by uid) whose connections the tunnel drops. Takes effect at the next awgTurnOn. */
     public static native void awgSetBlockedUids(int[] uids);
 
+    /**
+     * Sites that connect directly or use the tunnel (see sites.go); null or empty turns it off.
+     * Takes effect at the next awgTurnOn. Returns null, or why the rules could not be read in full.
+     */
+    @Nullable
+    public static native String awgSetSiteRouting(@Nullable String conf);
+
+    @Nullable static volatile android.net.VpnService protector;
+
+    public static void setProtector(@Nullable final android.net.VpnService service) {
+        protector = service;
+    }
+
+    /** Called from native code: keeps a socket of the site relay outside the tunnel. */
+    @Keep
+    public static boolean protectSocket(final int fd) {
+        final android.net.VpnService service = protector;
+        return service != null && service.protect(fd);
+    }
+
     @Nullable static volatile ConnectivityManager connectivityManager;
 
     public static void setConnectivityManager(@Nullable final ConnectivityManager cm) {

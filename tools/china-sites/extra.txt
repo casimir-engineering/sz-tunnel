@@ -1,0 +1,124 @@
+# Added to the China list (felixonmars/dnsmasq-china-list, accelerated-domains) when it is refreshed.
+# One domain per line; each also covers its subdomains. Lines starting with # are ignored.
+
+# Country domains
+cn
+xn--fiqs8s
+xn--fiqz9s
+
+# WeChat, QQ, Tencent
+qq.com
+weixin.com
+wechat.com
+weixinbridge.com
+tencent.com
+tencent-cloud.net
+tencent-cloud.com
+gtimg.com
+qpic.cn
+qlogo.cn
+myqcloud.com
+wechatpay.com
+tenpay.com
+
+# Alipay, Taobao, Alibaba
+alipay.com
+alipayobjects.com
+alipay-eco.com
+taobao.com
+tmall.com
+alicdn.com
+aliyun.com
+aliyuncs.com
+alibabausercontent.com
+tbcdn.com
+amap.com
+autonavi.com
+dingtalk.com
+xianyu.com
+goofish.com
+1688.com
+
+# Baidu
+baidu.com
+bdstatic.com
+bdimg.com
+baidupcs.com
+bcebos.com
+
+# Bilibili
+bilibili.com
+hdslb.com
+biliapi.net
+bilivideo.com
+acgvideo.com
+
+# JD
+jd.com
+360buyimg.com
+jdpay.com
+
+# Meituan, Dianping
+meituan.com
+meituan.net
+dianping.com
+
+# Douyin, ByteDance, Toutiao
+douyin.com
+douyinpic.com
+douyinvod.com
+douyincdn.com
+douyinstatic.com
+bytedance.com
+byteimg.com
+bytecdn.cn
+zjcdn.com
+toutiao.com
+snssdk.com
+pstatp.com
+amemv.com
+feishu.cn
+larksuite.cn
+
+# Xiaohongshu
+xiaohongshu.com
+xhscdn.com
+
+# NetEase
+163.com
+126.com
+126.net
+netease.com
+127.net
+163yun.com
+
+# Kuaishou, Pinduoduo, Weibo, Zhihu, Ctrip, Didi
+kuaishou.com
+yximgs.com
+pinduoduo.com
+yangkeduo.com
+weibo.com
+sinaimg.cn
+zhihu.com
+zhimg.com
+ctrip.com
+trip.com
+didiglobal.com
+xiaojukeji.com
+
+# Railways (12306) and banks
+12306.com
+95516.com
+unionpay.com
+icbc.com
+ccb.com
+abchina.com
+bankcomm.com
+cmbchina.com
+psbc.com
+citicbank.com
+spdb.com
+cebbank.com
+cib.com
+pingan.com
+webank.com

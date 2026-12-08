@@ -339,6 +339,30 @@
         <item quantity="one">Removed %d app</item>
         <item quantity="other">Removed %d apps</item>
     </plurals>
+    <!-- SZ Tunnel: site routing -->
+    <string name="sites_heading">Which sites use the tunnel</string>
+    <string name="sites_mode_except_help">In apps that use the tunnel, every site goes through it, except the sites listed below. They connect directly.</string>
+    <string name="sites_mode_only_help">In apps that use the tunnel, only the sites listed below go through it. Every other site connects directly.</string>
+    <string name="sites_list_except">Sites that connect directly</string>
+    <string name="sites_list_only">Sites that use the tunnel</string>
+    <string name="sites_list_empty">None yet. Tap to add.</string>
+    <string name="sites_private_dns">These site choices don\'t work while Private DNS is set to %1$s in Android settings. Set it to Automatic to use them.</string>
+    <string name="sites_china">Chinese sites</string>
+    <string name="sites_china_detail">More than 100,000 sites in China and every .cn address, such as WeChat, QQ, Alipay, Taobao, Baidu, Bilibili, JD, Meituan, Douyin, Xiaohongshu, NetEase, 12306 and the banks. They load faster and work as they should when they connect directly: through the tunnel they would go abroad and back, and some of them turn away visitors from abroad.</string>
+    <string name="sites_add_hint">Add a site, like example.com</string>
+    <string name="sites_add">Add</string>
+    <string name="sites_add_help">A site includes everything under it: example.com also covers www.example.com and mail.example.com.</string>
+    <string name="sites_add_invalid">Type a site name, like example.com</string>
+    <string name="sites_add_chinese">Add Chinese sites</string>
+    <string name="sites_remove">Remove %1$s</string>
+    <string name="sites_removed">Removed %1$s</string>
+    <string name="sites_added">Added %1$s</string>
+    <string name="sites_empty_except">No site connects directly: every site goes through the tunnel.</string>
+    <string name="sites_empty_only">No site uses the tunnel: every site connects directly.</string>
+    <plurals name="sites_count">
+        <item quantity="one">%d site</item>
+        <item quantity="other">%d sites</item>
+    </plurals>
     <plurals name="routing_app_count">
         <item quantity="one">%d app</item>
         <item quantity="other">%d apps</item>
